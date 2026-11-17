@@ -14,7 +14,9 @@ import io.micronaut.security.authentication.AuthorizationException;
 import io.micronaut.security.rules.SecurityRule;
 import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import org.akhq.mcp.McpEndpoint;
 import org.akhq.modules.InvalidClusterException;
+import org.akhq.search.SearchExpressionException;
 import org.akhq.security.rule.AKHQSecurityRule;
 import org.akhq.security.authentication.mcp.McpOauthAuthentication;
 import org.akhq.security.authentication.mcp.McpOauthRequestMatcher;
@@ -37,6 +39,8 @@ public class ErrorController extends AbstractController {
     private McpOauthRequestMatcher mcpOauthRequestMatcher;
     @Inject
     private McpOauthResourceMetadata mcpOauthResourceMetadata;
+    @Inject
+    private McpEndpoint mcpEndpoint;
 
     // Kafka
     @Error(global = true)
@@ -87,6 +91,15 @@ public class ErrorController extends AbstractController {
     }
 
     @Error(global = true)
+    public HttpResponse<?> error(HttpRequest<?> request, SearchExpressionException e) {
+        JsonError error = new JsonError(e.getMessage())
+            .link(Link.SELF, Link.of(request.getUri()));
+
+        return HttpResponse.<JsonError>badRequest()
+            .body(error);
+    }
+
+    @Error(global = true)
     public HttpResponse<?> error(HttpRequest<?> request, AuthorizationException e) throws URISyntaxException {
         if (mcpOauthRequestMatcher.matches(request)) {
             // Only a validated MCP access token can be "forbidden". Any other identity, such as an AKHQ cookie sent
@@ -99,7 +112,7 @@ public class ErrorController extends AbstractController {
                 .body(new JsonError("OAuth access token required or invalid"));
         }
 
-        if (request.getUri().toString().startsWith(getBasePath()+"/api")) {
+        if (request.getUri().toString().startsWith(getBasePath()+"/api") || mcpEndpoint.matches(request)) {
             if (e.isForbidden()) {
                 String resource = request.getAttribute(AKHQSecurityRule.REJECTED_RESOURCE, String.class).orElse(null);
                 String action = request.getAttribute(AKHQSecurityRule.REJECTED_ACTION, String.class).orElse(null);

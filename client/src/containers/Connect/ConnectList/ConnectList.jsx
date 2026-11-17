@@ -12,6 +12,7 @@ import Root from '../../../components/Root';
 import SearchBar from '../../../components/SearchBar';
 import Pagination from '../../../components/Pagination';
 import { handlePageChange, getPageNumber } from './../../../utils/pagination';
+import { isSameLocation } from '../../../utils/functions';
 import { withRouter } from '../../../utils/withRouter';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBackward, faForward } from '@fortawesome/free-solid-svg-icons';
@@ -103,9 +104,19 @@ class ConnectList extends Root {
       searchParams += `&status=${statusFilter}`;
     }
 
+    const pathname = `/ui/${clusterId}/connect/${connectId}`;
+
+    if (isSameLocation(this.props.location, pathname, searchParams)) {
+      // Re-submitting the same query would not change the URL: refresh the list in place.
+      this.cancelAxiosRequests();
+      this.renewCancelToken();
+      this.getConnectDefinitions();
+      return;
+    }
+
     this.props.router.navigate(
       {
-        pathname: `/ui/${clusterId}/connect/${connectId}`,
+        pathname,
         search: searchParams
       },
       { replace: replaceInNavigation }
@@ -224,7 +235,7 @@ class ConnectList extends Root {
         <React.Fragment>
           <span className={`btn btn-sm mb-1 ${className}`}>
             {`${task.workerId} (${task.id}) `}
-            <span className="badge bg-light">{task.state}</span>
+            <span className="badge badge-theme-secondary">{task.state}</span>
           </span>
           <br />
         </React.Fragment>
@@ -235,8 +246,16 @@ class ConnectList extends Root {
   };
 
   render() {
-    const { clusterId, connectId, tableData, loading, searchData, pageNumber, totalPageNumber, statusFilter } =
-      this.state;
+    const {
+      clusterId,
+      connectId,
+      tableData,
+      loading,
+      searchData,
+      pageNumber,
+      totalPageNumber,
+      statusFilter
+    } = this.state;
     const roles = this.state.roles || {};
 
     return (
@@ -374,7 +393,7 @@ class ConnectList extends Root {
                       display: 'flex',
                       borderStyle: 'dashed',
                       borderWidth: '1px',
-                      backgroundColor: '#171819'
+                      backgroundColor: 'var(--bs-body-bg, #fff)'
                     }}
                   >
                     {header}
@@ -385,7 +404,7 @@ class ConnectList extends Root {
                       display: 'flex',
                       borderStyle: 'dashed',
                       borderWidth: '1px',
-                      backgroundColor: '#171819'
+                      backgroundColor: 'var(--bs-body-bg, #fff)'
                     }}
                   >
                     {obj.headers[header]}
@@ -414,4 +433,5 @@ class ConnectList extends Root {
   }
 }
 
+export { ConnectList };
 export default withRouter(ConnectList);
