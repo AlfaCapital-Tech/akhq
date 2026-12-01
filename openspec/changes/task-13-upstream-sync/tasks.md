@@ -34,6 +34,15 @@
 - [ ] 5.2 После подтверждения пользователя запушить `task-13-upstream-sync`; дождаться зелёного workflow `Tests` в GitHub Actions
 - [ ] 5.3 После отдельного подтверждения выполнить fast-forward `release/ak-fork` на задачную ветку и пуш; зафиксировать результат без дополнительных действий с окружением
 
+## 6. Довливание 0.29.1
+
+- [x] 6.1 Влить свежий `upstream/dev` в локальную `dev` (`b5c384fd5`); проверить `git merge-base --is-ancestor upstream/dev dev`
+- [x] 6.2 Влить `dev` в `task-13-upstream-sync` merge-коммитом `TASK-13: влить upstream tchiotludo/akhq 0.29.1 в release/ak-fork` (`4382bf0ca`); разрешить `.gitignore`, сохранив строки обеих сторон
+- [x] 6.3 Проверить версии 0.29.1 в `build.gradle` и `client/package.json`, группу `reader` при сохранённом `default-group: admin`, `TOPIC_DATA READ` на исходном топике при копировании через `userGroupsResolver`
+- [ ] 6.4 Повторить `compileJava compileTestJava` и полный `./gradlew test -x installFrontend -x assembleFrontend` на JDK 25
+- [ ] 6.5 Повторить frontend: `npm ci`, `ESLINT_USE_FLAT_CONFIG=false npx eslint src`, `NODE_OPTIONS=--no-experimental-webstorage npx vitest run`, `npm run build`
+- [ ] 6.6 Повторить `openspec validate task-13-upstream-sync --strict`
+
 ## Workflow follow-up
 
 - После доставки выполнить `openspec archive task-13-upstream-sync` и проверить архивированный change.
