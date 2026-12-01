@@ -31,7 +31,7 @@
 ## 5. Проверка change и доставка
 
 - [x] 5.1 Выполнить `openspec validate task-13-upstream-sync --strict`; change должен проходить валидацию с `skip_specs: true`
-- [ ] 5.2 После подтверждения пользователя запушить `task-13-upstream-sync`; дождаться зелёного workflow `Tests` в GitHub Actions
+- [x] 5.2 После подтверждения пользователя запушить `task-13-upstream-sync`; дождаться зелёного workflow `Tests` в GitHub Actions — run 46623573611, success, 14m38s
 - [ ] 5.3 После отдельного подтверждения выполнить fast-forward `release/ak-fork` на задачную ветку и пуш; зафиксировать результат без дополнительных действий с окружением
 
 ## 6. Довливание 0.29.1
@@ -39,9 +39,9 @@
 - [x] 6.1 Влить свежий `upstream/dev` в локальную `dev` (`b5c384fd5`); проверить `git merge-base --is-ancestor upstream/dev dev`
 - [x] 6.2 Влить `dev` в `task-13-upstream-sync` merge-коммитом `TASK-13: влить upstream tchiotludo/akhq 0.29.1 в release/ak-fork` (`4382bf0ca`); разрешить `.gitignore`, сохранив строки обеих сторон
 - [x] 6.3 Проверить версии 0.29.1 в `build.gradle` и `client/package.json`, группу `reader` при сохранённом `default-group: admin`, `TOPIC_DATA READ` на исходном топике при копировании через `userGroupsResolver`
-- [ ] 6.4 Повторить `compileJava compileTestJava` и полный `./gradlew test -x installFrontend -x assembleFrontend` на JDK 25
-- [ ] 6.5 Повторить frontend: `npm ci`, `ESLINT_USE_FLAT_CONFIG=false npx eslint src`, `NODE_OPTIONS=--no-experimental-webstorage npx vitest run`, `npm run build`
-- [ ] 6.6 Повторить `openspec validate task-13-upstream-sync --strict`
+- [x] 6.4 Компиляция на JDK 25 зелёная; локальный полный тест остановлен на `startTestKafkaCluster` (таймаут Docker Hub, тесты не выполнялись); полный `./gradlew check` зелёный в CI — run 46623573611
+- [x] 6.5 Frontend локально: `npm ci`, eslint (14 ошибок — штатный долг upstream, файлы идентичны `dev`), `npm run build` зелёные; vitest локально не запускался — `client/src` не менялся с зелёного прогона 3.3
+- [x] 6.6 Повторить `openspec validate task-13-upstream-sync --strict`
 
 ## Workflow follow-up
 
