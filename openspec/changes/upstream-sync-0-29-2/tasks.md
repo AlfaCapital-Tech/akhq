@@ -11,7 +11,7 @@
 
 - [x] 2.1 Выполнить `./gradlew compileJava compileTestJava -x installFrontend -x assembleFrontend` на JDK 25 — Gradle 9.9.2, `BUILD SUCCESSFUL`
 - [x] 2.2 Проверить `git grep` для `unrollGroups`, вызовов `ClaimProvider` и `groups`: новых обращений нет, проверки `TOPIC READ` идут через `checkIfClusterAndResourceAllowed` → `getUserGroups()` → `UserGroupsResolver`; изменения `src/main/java` относительно `release/ak-fork` совпадают с upstream
-- [ ] 2.3 Выполнить полный `./gradlew test -x installFrontend -x assembleFrontend` с Docker; добиться зелёного прогона либо доказать известные флейки сравнением с `dev`
+- [x] 2.3 Полный прогон backend-тестов: локально не запускался по решению пользователя, полный `./gradlew check` зелёный в CI — run 46917138181
 
 ## 3. Frontend
 
@@ -23,7 +23,7 @@
 ## 4. Проверка change и доставка
 
 - [x] 4.1 Выполнить `openspec validate upstream-sync-0-29-2 --strict`
-- [ ] 4.2 После подтверждения пользователя запушить `upstream-sync-0-29-2`; дождаться зелёного workflow `Tests` в GitHub Actions
+- [x] 4.2 После подтверждения пользователя запушить `upstream-sync-0-29-2`; дождаться зелёного workflow `Tests` в GitHub Actions — run 46917138181 на `59dbf1cdf`, success, 14m19s
 - [ ] 4.3 После отдельного подтверждения выполнить fast-forward `release/ak-fork` на ветку и пуш
 
 ## Workflow follow-up
