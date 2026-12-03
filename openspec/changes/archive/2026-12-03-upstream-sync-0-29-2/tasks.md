@@ -24,7 +24,7 @@
 
 - [x] 4.1 Выполнить `openspec validate upstream-sync-0-29-2 --strict`
 - [x] 4.2 После подтверждения пользователя запушить `upstream-sync-0-29-2`; дождаться зелёного workflow `Tests` в GitHub Actions — run 46917138181 на `59dbf1cdf`, success, 14m19s
-- [ ] 4.3 После отдельного подтверждения выполнить fast-forward `release/ak-fork` на ветку и пуш
+- [x] 4.3 После отдельного подтверждения выполнить fast-forward `release/ak-fork` на ветку и пуш — 02.12, `e8787d1fa → bfaf3991b`
 
 ## Workflow follow-up
 
