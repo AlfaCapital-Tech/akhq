@@ -6,10 +6,14 @@ import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import jakarta.inject.Inject;
 import org.akhq.AbstractTestWithPostgres;
 import org.akhq.KafkaTestCluster;
 import org.akhq.models.accessmanagement.AccessRequestEntity;
 import org.akhq.models.accessmanagement.TopicAccessEntity;
+import org.akhq.repositories.accessmanagement.AccessRequestRepository;
+import org.akhq.repositories.accessmanagement.TopicAccessRepository;
 import org.junit.jupiter.api.*;
 
 import java.time.Instant;
@@ -21,14 +25,24 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+// transactional = false: legacy rows seeded through repositories must commit, otherwise the HTTP endpoints
+// (running in their own transactions) never see them and the default test rollback discards them.
+@MicronautTest(environments = "test", transactional = false)
 public class AccessManagementControllerTest extends AbstractTestWithPostgres {
 
     private static final String BASE_URL = "/api/" + KafkaTestCluster.CLUSTER_ID + "/access-management";
+    private static final String PASSWORD_HASH = "d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1";
 
     private static UUID createdRequestId;
     private static UUID secondRequestId;
     private static UUID createdAccessId;
     private static Instant firstRevokedAt;
+
+    @Inject
+    AccessRequestRepository accessRequestRepository;
+
+    @Inject
+    TopicAccessRepository topicAccessRepository;
 
     @NonNull
     @Override
@@ -50,6 +64,18 @@ public class AccessManagementControllerTest extends AbstractTestWithPostgres {
         // EmailSender bean is built unconditionally; provide a stub host so DI graph initializes.
         // Notifications are disabled above, so no mail is actually sent.
         props.put("javamail.properties.mail.smtp.host", "localhost");
+        // Same person in different login cases: BasicAuthAuthenticationProvider matches the config name exactly
+        // and returns it as configured, so each case needs its own entry (indices 0..4 live in application-test.yml).
+        props.put("akhq.security.basic-auth[5].username", "CaseUser");
+        props.put("akhq.security.basic-auth[5].password", PASSWORD_HASH);
+        props.put("akhq.security.basic-auth[5].groups[0]", "limited");
+        props.put("akhq.security.basic-auth[6].username", "caseuser");
+        props.put("akhq.security.basic-auth[6].password", PASSWORD_HASH);
+        props.put("akhq.security.basic-auth[6].groups[0]", "limited");
+        // Mixed-case approver: super-admin config is "ADMIN", matched via equalsIgnoreCase.
+        props.put("akhq.security.basic-auth[7].username", "Admin");
+        props.put("akhq.security.basic-auth[7].password", PASSWORD_HASH);
+        props.put("akhq.security.basic-auth[7].groups[0]", "admin");
         return props;
     }
 
@@ -524,6 +550,155 @@ public class AccessManagementControllerTest extends AbstractTestWithPostgres {
                 .findFirst().orElseThrow();
         assertEquals(List.of("user"),
                 prefixRequest.getApprovers().stream().map(a -> a.getUsername()).toList());
+    }
+
+    // --- Case-insensitive username tests ---
+
+    private static UUID caseRequestId;
+    private static UUID caseAccessId;
+    private static UUID legacyDupAccessId;
+
+    @Test
+    @Order(100)
+    void requestFromMixedCaseLoginIsSavedLowercase() {
+        AccessManagementController.CreateRequestBody body =
+                new AccessManagementController.CreateRequestBody("test.case.topic1", null, "READ", "Case normalization");
+
+        AccessRequestEntity result = client.toBlocking().retrieve(
+                HttpRequest.POST(BASE_URL + "/request", body).basicAuth("CaseUser", "pass"),
+                AccessRequestEntity.class
+        );
+
+        assertEquals("caseuser", result.getUsername());
+        caseRequestId = result.getId();
+    }
+
+    @Test
+    @Order(101)
+    void myRequestsFindsLegacyMixedCaseRequest() {
+        // Legacy row stored with the login case, before normalization existed.
+        AccessRequestEntity legacy = new AccessRequestEntity();
+        legacy.setUsername("CaseUser");
+        legacy.setTopicName("test.case.legacy");
+        legacy.setRole("READ");
+        legacy.setStatus(AccessRequestEntity.STATUS_PENDING);
+        legacy.setCluster(KafkaTestCluster.CLUSTER_ID);
+        UUID legacyId = accessRequestRepository.saveAndFlush(legacy).getId();
+
+        List<AccessRequestEntity> mine = client.toBlocking().retrieve(
+                HttpRequest.GET(BASE_URL + "/requests/my").basicAuth("caseuser", "pass"),
+                Argument.listOf(AccessRequestEntity.class)
+        );
+
+        assertTrue(mine.stream().anyMatch(r -> caseRequestId.equals(r.getId())));
+        assertTrue(mine.stream().anyMatch(r -> legacyId.equals(r.getId())));
+    }
+
+    @Test
+    @Order(102)
+    void duplicatePendingInDifferentCaseReturnsConflict() {
+        // PENDING row from Order(101) is stored as "CaseUser"; login here is "caseuser".
+        AccessManagementController.CreateRequestBody body =
+                new AccessManagementController.CreateRequestBody("test.case.legacy", null, "READ", "Duplicate in other case");
+
+        HttpClientResponseException ex = assertThrows(HttpClientResponseException.class, () ->
+                client.toBlocking().retrieve(
+                        HttpRequest.POST(BASE_URL + "/request", body).basicAuth("caseuser", "pass"),
+                        AccessRequestEntity.class
+                )
+        );
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        assertTrue(ex.getMessage().contains("Pending request already exists"));
+    }
+
+    @Test
+    @Order(103)
+    void approveNormalizesUsernameAndAuditFields() {
+        AccessRequestEntity approved = client.toBlocking().retrieve(
+                HttpRequest.PUT(BASE_URL + "/requests/" + caseRequestId + "/approve", "")
+                        .basicAuth("Admin", "pass"),
+                AccessRequestEntity.class
+        );
+
+        assertEquals(AccessRequestEntity.STATUS_APPROVED, approved.getStatus());
+        assertEquals("admin", approved.getResolvedBy());
+
+        TopicAccessEntity access = topicAccessRepository.findByUsernameIgnoreCaseAndRevokedAtIsNull("caseuser").stream()
+                .filter(a -> "test.case.topic1".equals(a.getTopicName()))
+                .findFirst().orElseThrow();
+        assertEquals("caseuser", access.getUsername());
+        assertEquals("admin", access.getGrantedBy());
+        caseAccessId = access.getId();
+    }
+
+    @Test
+    @Order(104)
+    void approveDoesNotDuplicateLegacyMixedCaseAccess() {
+        TopicAccessEntity legacyAccess = new TopicAccessEntity();
+        legacyAccess.setUsername("CaseUser");
+        legacyAccess.setTopicName("test.case.dup");
+        legacyAccess.setRole("READ");
+        legacyAccess.setGrantedBy("admin");
+        legacyDupAccessId = topicAccessRepository.saveAndFlush(legacyAccess).getId();
+
+        AccessRequestEntity legacyRequest = new AccessRequestEntity();
+        legacyRequest.setUsername("CASEUSER");
+        legacyRequest.setTopicName("test.case.dup");
+        legacyRequest.setRole("READ");
+        legacyRequest.setStatus(AccessRequestEntity.STATUS_PENDING);
+        legacyRequest.setCluster(KafkaTestCluster.CLUSTER_ID);
+        legacyRequest = accessRequestRepository.saveAndFlush(legacyRequest);
+
+        AccessRequestEntity approved = client.toBlocking().retrieve(
+                HttpRequest.PUT(BASE_URL + "/requests/" + legacyRequest.getId() + "/approve", "")
+                        .basicAuth("Admin", "pass"),
+                AccessRequestEntity.class
+        );
+        assertEquals(AccessRequestEntity.STATUS_APPROVED, approved.getStatus());
+
+        List<TopicAccessEntity> active = topicAccessRepository.findByUsernameIgnoreCaseAndRevokedAtIsNull("caseuser").stream()
+                .filter(a -> "test.case.dup".equals(a.getTopicName()))
+                .toList();
+        assertEquals(1, active.size());
+        assertEquals(legacyDupAccessId, active.get(0).getId());
+        // Legacy record is not rewritten: it keeps its original case.
+        assertEquals("CaseUser", active.get(0).getUsername());
+    }
+
+    @Test
+    @Order(105)
+    void myAccessAndDataAccessSeeLegacyMixedCaseGrant() {
+        List<TopicAccessEntity> mine = client.toBlocking().retrieve(
+                HttpRequest.GET(BASE_URL + "/topic/test.case.dup/my-access").basicAuth("caseuser", "pass"),
+                Argument.listOf(TopicAccessEntity.class)
+        );
+        assertEquals(1, mine.size());
+        assertEquals(legacyDupAccessId, mine.get(0).getId());
+        assertEquals("CaseUser", mine.get(0).getUsername());
+
+        assertEquals(Boolean.TRUE, dataAccessRead("test.case.dup"));
+        assertEquals(Boolean.TRUE, dataAccessRead("test.case.topic1"));
+    }
+
+    @Test
+    @Order(106)
+    void revokeNormalizesRevokedBy() {
+        HttpResponse<?> response = client.toBlocking().exchange(
+                HttpRequest.DELETE(BASE_URL + "/accesses/" + caseAccessId).basicAuth("Admin", "pass")
+        );
+        assertEquals(HttpStatus.OK, response.getStatus());
+
+        TopicAccessEntity revoked = topicAccessRepository.findById(caseAccessId).orElseThrow();
+        assertEquals("admin", revoked.getRevokedBy());
+        assertNotNull(revoked.getRevokedAt());
+    }
+
+    private Object dataAccessRead(String topicName) {
+        Map<String, Object> result = client.toBlocking().retrieve(
+                HttpRequest.GET(BASE_URL + "/topic/" + topicName + "/data-access").basicAuth("caseuser", "pass"),
+                Argument.mapOf(String.class, Object.class)
+        );
+        return result.get("read");
     }
 
     private List<TopicAccessEntity> allAccesses() {

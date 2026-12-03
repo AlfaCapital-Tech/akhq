@@ -50,10 +50,35 @@ class TopicAccessRepositoryTest extends AbstractTestWithPostgres {
         assertEquals(firstRevokedAt, repository.findById(first.getId()).orElseThrow().getRevokedAt());
         assertEquals("owner-a", repository.findById(first.getId()).orElseThrow().getRevokedBy());
 
-        List<TopicAccessEntity> active = repository.findByUsernameAndRevokedAtIsNull("alice");
+        List<TopicAccessEntity> active = repository.findByUsernameIgnoreCaseAndRevokedAtIsNull("alice");
         assertEquals(1, active.size());
         assertEquals(third.getId(), active.get(0).getId());
         assertEquals(third.getId(), activeDuplicate(prefix).orElseThrow().getId());
+    }
+
+    @Order(3)
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void mixedCaseAccessIsFoundByLowercaseSearch(boolean prefix) {
+        TopicAccessEntity legacy = access(prefix);
+        legacy.setUsername("AlIcE");
+        repository.saveAndFlush(legacy);
+
+        List<TopicAccessEntity> active = repository.findByUsernameIgnoreCaseAndRevokedAtIsNull("alice");
+        assertEquals(1, active.size());
+        assertEquals(legacy.getId(), active.get(0).getId());
+        assertEquals(legacy.getId(), activeDuplicate(prefix).orElseThrow().getId());
+
+        assertEquals(1, repository.findByUsernameIgnoreCase("alice").size());
+        TopicAccessEntity byRole = (prefix
+                ? repository.findByUsernameIgnoreCaseAndPrefixAndRole("alice", "team-a\\..*", "READ")
+                : repository.findByUsernameIgnoreCaseAndTopicNameAndRole("alice", "team-a.orders", "READ"))
+                .orElseThrow();
+        assertEquals(legacy.getId(), byRole.getId());
+
+        // The search must not rewrite the legacy record: it keeps its original case.
+        entityManager.clear();
+        assertEquals("AlIcE", repository.findById(legacy.getId()).orElseThrow().getUsername());
     }
 
     @Order(2)
@@ -66,8 +91,8 @@ class TopicAccessRepositoryTest extends AbstractTestWithPostgres {
 
     private java.util.Optional<TopicAccessEntity> activeDuplicate(boolean prefix) {
         return prefix
-                ? repository.findByUsernameAndPrefixAndRoleAndRevokedAtIsNull("alice", "team-a\\..*", "READ")
-                : repository.findByUsernameAndTopicNameAndRoleAndRevokedAtIsNull("alice", "team-a.orders", "READ");
+                ? repository.findByUsernameIgnoreCaseAndPrefixAndRoleAndRevokedAtIsNull("alice", "team-a\\..*", "READ")
+                : repository.findByUsernameIgnoreCaseAndTopicNameAndRoleAndRevokedAtIsNull("alice", "team-a.orders", "READ");
     }
 
     private static TopicAccessEntity access(boolean prefix) {

@@ -12,13 +12,14 @@ import java.util.UUID;
 @Repository
 public interface AccessRequestRepository extends JpaRepository<AccessRequestEntity, UUID> {
 
-    List<AccessRequestEntity> findByUsername(String username);
+    // IgnoreCase: AD lets users log in with any username case, so requests must match regardless of it.
+    List<AccessRequestEntity> findByUsernameIgnoreCase(String username);
 
     List<AccessRequestEntity> findByStatus(String status);
 
-    List<AccessRequestEntity> findByUsernameAndTopicNameAndStatus(String username, String topicName, String status);
+    List<AccessRequestEntity> findByUsernameIgnoreCaseAndTopicNameAndStatus(String username, String topicName, String status);
 
-    List<AccessRequestEntity> findByUsernameAndPrefixAndStatus(String username, String prefix, String status);
+    List<AccessRequestEntity> findByUsernameIgnoreCaseAndPrefixAndStatus(String username, String prefix, String status);
 
     /** Pending requests whose last reminder (or creation, if none yet) is at or before the threshold. */
     @Query("SELECT r FROM AccessRequestEntity r WHERE r.status = 'PENDING' "

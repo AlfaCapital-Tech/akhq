@@ -109,6 +109,44 @@ class DatabaseClaimProviderDynamicGroupsTest extends AbstractTestWithPostgres {
         assertEquals(List.of("team-x\\..*"), g.getPatterns());
     }
 
+    @Test
+    void resolveDynamicGroups_matchesMixedCaseGrant() {
+        grant("Alice");
+
+        Map<String, List<Group>> groups = databaseClaimProvider.resolveDynamicGroups("alice");
+        assertEquals(1, groups.size());
+        // Group keys keep the name as passed; only the DB lookup is case-insensitive.
+        assertTrue(groups.containsKey(DatabaseClaimProvider.DYNAMIC_GROUP_PREFIX + "alice-" + TOPIC + "-READ"));
+        Group g = groups.values().iterator().next().get(0);
+        assertEquals("topic-read", g.getRole());
+        assertEquals(List.of(Pattern.quote(TOPIC)), g.getPatterns());
+    }
+
+    @Test
+    void resolveDynamicGroups_matchesMixedCasePrefixGrant() {
+        TopicAccessEntity access = new TopicAccessEntity();
+        access.setUsername("Bob");
+        access.setPrefix("team-x\\..*");
+        access.setRole("READ");
+        access.setGrantedBy("admin");
+        topicAccessRepository.save(access);
+
+        Map<String, List<Group>> groups = databaseClaimProvider.resolveDynamicGroups("bob");
+        assertEquals(1, groups.size());
+        Group g = groups.values().iterator().next().get(0);
+        assertEquals("topic-read", g.getRole());
+        assertEquals(List.of("team-x\\..*"), g.getPatterns());
+    }
+
+    @Test
+    void resolve_mixedCaseGrantAppliesWithoutRelogin() {
+        Authentication token = new ServerAuthentication("alice", List.of(), Map.of("groups", Map.of()));
+        assertTrue(userGroupsResolver.resolve(token).isEmpty());
+
+        grant("Alice");
+        assertEquals(List.of(List.of(Pattern.quote(TOPIC))), patterns(userGroupsResolver.resolve(token)));
+    }
+
     private TopicAccessEntity grant(String username) {
         TopicAccessEntity access = new TopicAccessEntity();
         access.setUsername(username);
