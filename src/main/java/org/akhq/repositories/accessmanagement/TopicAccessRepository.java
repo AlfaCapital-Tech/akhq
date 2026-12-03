@@ -13,20 +13,21 @@ import java.util.UUID;
 @Repository
 public interface TopicAccessRepository extends JpaRepository<TopicAccessEntity, UUID> {
 
-    List<TopicAccessEntity> findByUsername(String username);
+    // IgnoreCase: AD lets users log in with any username case, so grants must match regardless of it.
+    List<TopicAccessEntity> findByUsernameIgnoreCase(String username);
 
     List<TopicAccessEntity> findByTopicName(String topicName);
 
-    Optional<TopicAccessEntity> findByUsernameAndTopicNameAndRole(String username, String topicName, String role);
+    Optional<TopicAccessEntity> findByUsernameIgnoreCaseAndTopicNameAndRole(String username, String topicName, String role);
 
-    Optional<TopicAccessEntity> findByUsernameAndPrefixAndRole(String username, String prefix, String role);
+    Optional<TopicAccessEntity> findByUsernameIgnoreCaseAndPrefixAndRole(String username, String prefix, String role);
 
-    List<TopicAccessEntity> findByUsernameAndRevokedAtIsNull(String username);
+    List<TopicAccessEntity> findByUsernameIgnoreCaseAndRevokedAtIsNull(String username);
 
-    Optional<TopicAccessEntity> findByUsernameAndTopicNameAndRoleAndRevokedAtIsNull(
+    Optional<TopicAccessEntity> findByUsernameIgnoreCaseAndTopicNameAndRoleAndRevokedAtIsNull(
             String username, String topicName, String role);
 
-    Optional<TopicAccessEntity> findByUsernameAndPrefixAndRoleAndRevokedAtIsNull(
+    Optional<TopicAccessEntity> findByUsernameIgnoreCaseAndPrefixAndRoleAndRevokedAtIsNull(
             String username, String prefix, String role);
 
     /** Marks an access revoked once; concurrent or repeated calls return 0 and preserve the first audit data. */

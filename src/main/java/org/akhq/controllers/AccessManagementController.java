@@ -100,10 +100,10 @@ public class AccessManagementController {
         List<AccessRequestEntity> existing;
         if (isPrefix) {
             existing = accessRequestRepository
-                    .findByUsernameAndPrefixAndStatus(username, body.getPrefix(), AccessRequestEntity.STATUS_PENDING);
+                    .findByUsernameIgnoreCaseAndPrefixAndStatus(username, body.getPrefix(), AccessRequestEntity.STATUS_PENDING);
         } else {
             existing = accessRequestRepository
-                    .findByUsernameAndTopicNameAndStatus(username, body.getTopicName(), AccessRequestEntity.STATUS_PENDING);
+                    .findByUsernameIgnoreCaseAndTopicNameAndStatus(username, body.getTopicName(), AccessRequestEntity.STATUS_PENDING);
         }
         if (!existing.isEmpty()) {
             return HttpResponse.status(HttpStatus.CONFLICT)
@@ -140,7 +140,7 @@ public class AccessManagementController {
         if (!isEnabled()) {
             return notFoundResponse("Access management is disabled");
         }
-        List<AccessRequestEntity> mine = accessRequestRepository.findByUsername(getCurrentUsername());
+        List<AccessRequestEntity> mine = accessRequestRepository.findByUsernameIgnoreCase(getCurrentUsername());
         mine.forEach(r -> r.setApprovers(approversFor(r)));
         return HttpResponse.ok(mine);
     }
@@ -162,7 +162,7 @@ public class AccessManagementController {
             return notFoundResponse("Access management is disabled");
         }
         String username = getCurrentUsername();
-        List<TopicAccessEntity> accesses = topicAccessRepository.findByUsernameAndRevokedAtIsNull(username).stream()
+        List<TopicAccessEntity> accesses = topicAccessRepository.findByUsernameIgnoreCaseAndRevokedAtIsNull(username).stream()
                 .filter(a -> topicName.equals(a.getTopicName()))
                 .collect(Collectors.toList());
         return HttpResponse.ok(accesses);
@@ -263,10 +263,10 @@ public class AccessManagementController {
         Optional<TopicAccessEntity> existingAccess;
         if (request.getPrefix() != null) {
             existingAccess = topicAccessRepository
-                    .findByUsernameAndPrefixAndRoleAndRevokedAtIsNull(request.getUsername(), request.getPrefix(), request.getRole());
+                    .findByUsernameIgnoreCaseAndPrefixAndRoleAndRevokedAtIsNull(request.getUsername(), request.getPrefix(), request.getRole());
         } else {
             existingAccess = topicAccessRepository
-                    .findByUsernameAndTopicNameAndRoleAndRevokedAtIsNull(request.getUsername(), request.getTopicName(), request.getRole());
+                    .findByUsernameIgnoreCaseAndTopicNameAndRoleAndRevokedAtIsNull(request.getUsername(), request.getTopicName(), request.getRole());
         }
         if (existingAccess.isEmpty()) {
             topicAccessRepository.save(access);
@@ -364,7 +364,8 @@ public class AccessManagementController {
     }
 
     private String getCurrentUsername() {
-        return getCurrentAuthentication().getName();
+        // Normalize to lowercase so new requests/accesses and audit fields are canonical regardless of login case.
+        return getCurrentAuthentication().getName().toLowerCase(Locale.ROOT);
     }
 
     // Same rule as AbstractController.checkIfClusterAndResourceAllowed for TOPIC_DATA:READ, which can't be reused
