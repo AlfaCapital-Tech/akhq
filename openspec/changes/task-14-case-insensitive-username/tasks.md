@@ -15,4 +15,4 @@
 
 - [x] 3.1 На JDK 25 запустить полный `./gradlew check`; все тесты зелёные. (frontend-задачи исключены: `:client:installPackageManager` падает из-за окружения — corepack отсутствует в Node 26; backend-check зелёный: 568 тестов, 0 падений)
 - [x] 3.2 `openspec validate task-14-case-insensitive-username --strict` — ошибок и предупреждений нет.
-- [ ] 3.3 Коммиты `TASK-14: …`, пуш ветки `task-14-case-insensitive-username`, зелёный CI `Tests`, PR в `release/ak-fork`.
+- [x] 3.3 Коммиты `TASK-14: …`, пуш ветки `task-14-case-insensitive-username`, зелёный CI `Tests`, PR в `release/ak-fork`. (PR #1, CI run 47093652728 success 03.12.2026 11:22 UTC: 568 тестов, 563 прошли, 5 пропущены, 0 упали)
